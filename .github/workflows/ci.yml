@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dsl-ocaml:
+    name: OCaml LPA / covenant DSL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.1"
+      - name: Install toolchain
+        run: opam install dune menhir --yes
+      - name: Build, test, compile examples
+        run: opam exec -- make dsl-test dsl-examples
+      - name: Upload execution plans
+        uses: actions/upload-artifact@v4
+        with:
+          name: execution-plans
+          path: build/plans/*.json
