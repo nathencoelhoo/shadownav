@@ -1,0 +1,5 @@
+(executable
+ (name lpac)
+ (libraries shadownav_dsl)
+ (flags
+  (:standard -warn-error -a)))

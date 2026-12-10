@@ -1,0 +1,9 @@
+(library
+ (name shadownav_dsl)
+ (flags
+  (:standard -warn-error -a)))
+
+(ocamllex lexer)
+
+(menhir
+ (modules parser))

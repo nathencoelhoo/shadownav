@@ -1,0 +1,21 @@
+/* American (deal-by-deal) carry: clawback escrow is mandatory. */
+fund "ShadowNAV Fund II (Deal-by-Deal)" {
+  structure American;
+  waterfall {
+    ReturnOfCapital;
+    PreferredReturn(7.5%, Simple);
+    GPCatchUp(50% -> 20%);
+    CarriedInterestSplit(80/20);
+    ClawbackEscrow(20%);
+  }
+  covenants {
+    MaxTotalLeverage(6.0x) -> LockupDistributions;
+    MaxSeniorLeverage(4.0x) -> CashSweep(50%);
+    MinInterestCoverage(2.0x) -> LockupDistributions;
+    MinFixedChargeCoverage(1.1x) -> EventOfDefault;
+  }
+  continuation {
+    RollOverOption;
+    CashOutDiscount(92.0% NAV);
+  }
+}

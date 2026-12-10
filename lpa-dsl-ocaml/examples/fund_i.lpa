@@ -1,0 +1,18 @@
+// European (whole-fund) waterfall with a single leverage lockup covenant.
+fund "ShadowNAV Fund I" {
+  structure European;
+  waterfall {
+    ReturnOfCapital;
+    PreferredReturn(8.0%);
+    GPCatchUp(100% -> 20%);
+    CarriedInterestSplit(80/20);
+    ClawbackEscrow(15%);
+  }
+  covenants {
+    MaxTotalLeverage(5.5x) -> LockupDistributions;
+  }
+  continuation {
+    RollOverOption;
+    CashOutDiscount(93.5% NAV);
+  }
+}

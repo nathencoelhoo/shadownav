@@ -1,0 +1,5 @@
+(test
+ (name test_dsl)
+ (libraries shadownav_dsl)
+ (flags
+  (:standard -warn-error -a)))
