@@ -1,0 +1,8 @@
+_build/
+build/
+*.install
+target/
+__pycache__/
+*.o
+*.exe
+.DS_Store
