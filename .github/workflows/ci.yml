@@ -26,3 +26,45 @@ jobs:
         with:
           name: execution-plans
           path: build/plans/*.json
+
+  engine-rust:
+    name: Rust engine (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.75.0", "stable"]
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component rustfmt --component clippy
+      - name: rustfmt and clippy (pinned toolchain only)
+        if: matrix.toolchain == '1.75.0'
+        run: make rust-lint
+      - name: Unit, integration and zero-float audit tests
+        run: make rust-test
+
+  e2e:
+    name: Cross-language contract (OCaml plan -> Rust engine)
+    needs: [dsl-ocaml, engine-rust]
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: "1.75.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.1"
+      - name: Install toolchains
+        run: |
+          opam install dune menhir --yes
+          rustup toolchain install 1.75.0 --profile minimal
+      - name: Compile plans, check fixtures, run engine
+        run: opam exec -- make e2e
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-reports
+          path: build/reports/*.json
