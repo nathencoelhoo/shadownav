@@ -1,0 +1,77 @@
+{
+  "schema": "shadownav.execution-plan/1",
+  "scale": 1000000,
+  "fund": {
+    "name": "ShadowNAV Fund II (Deal-by-Deal)",
+    "structure": "American",
+    "waterfall": [
+      {
+        "seq": 0,
+        "op": "ReturnOfCapital"
+      },
+      {
+        "seq": 1,
+        "op": "PreferredReturn",
+        "rate": 75000,
+        "compounding": "Simple"
+      },
+      {
+        "seq": 2,
+        "op": "GPCatchUp",
+        "gp_share": 500000,
+        "target_carry": 200000
+      },
+      {
+        "seq": 3,
+        "op": "CarriedInterestSplit",
+        "lp": 800000,
+        "gp": 200000
+      },
+      {
+        "seq": 4,
+        "op": "ClawbackEscrow",
+        "holdback": 200000
+      }
+    ],
+    "covenants": [
+      {
+        "seq": 0,
+        "metric": "MaxTotalLeverage",
+        "threshold": 6000000,
+        "action": {
+          "type": "LockupDistributions"
+        }
+      },
+      {
+        "seq": 1,
+        "metric": "MaxSeniorLeverage",
+        "threshold": 4000000,
+        "action": {
+          "type": "CashSweep",
+          "sweep_pct": 500000
+        }
+      },
+      {
+        "seq": 2,
+        "metric": "MinInterestCoverage",
+        "threshold": 2000000,
+        "action": {
+          "type": "LockupDistributions"
+        }
+      },
+      {
+        "seq": 3,
+        "metric": "MinFixedChargeCoverage",
+        "threshold": 1100000,
+        "action": {
+          "type": "EventOfDefault"
+        }
+      }
+    ],
+    "continuation": {
+      "roll_over_option": true,
+      "cash_out_price_nav": 920000
+    }
+  },
+  "warnings": []
+}

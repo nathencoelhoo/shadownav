@@ -6,8 +6,8 @@ ShadowNAV turns the legal text of a Limited Partnership Agreement into an execut
 
 | Phase | Component | Language | Status |
 |---|---|---|---|
-| 1 | `lpa-dsl-ocaml/` LPA and covenant DSL compiler | OCaml | **Implemented** (this repo state) |
-| 2 | `engine-rust/` fixed-point waterfall and LBO core | Rust | Planned |
+| 1 | `lpa-dsl-ocaml/` LPA and covenant DSL compiler | OCaml | **Implemented** |
+| 2 | `engine-rust/` fixed-point waterfall and LBO core | Rust | **Implemented** |
 | 3 | `pricer-cpp/` parallel secondary NAV Monte Carlo | C++20 | Planned |
 | 4 | `viz-python/` institutional tear-sheets | Python | Planned |
 
@@ -187,14 +187,95 @@ Deterministic JSON: fixed key order, integers only, a top-level `"scale": 100000
 
 ---
 
-## 4. Quickstart
+## 4. The Rust engine (Phase 2)
 
-Requires OCaml >= 4.14, `dune` >= 3.0, and `menhir`.
+`engine-rust/` consumes the validated plan and runs three models, all in exact `i128` arithmetic with **zero crate dependencies**: the fund waterfall, a portfolio-company LBO, and a continuation-fund election.
+
+```sh
+make e2e   # compile plans with OCaml, then run the Rust engine on them
+# or directly:
+shadownav-engine run --plan fund_i.plan.json --scenario scenario.json --out report.json
+```
+
+### 4.1 Guarantees, enforced by tests
+
+| Guarantee | How it is enforced |
+|---|---|
+| No floating point in the engine | `tests/no_float.rs` fails the build if any source file mentions a float type |
+| No floats can enter through input | the JSON reader rejects any number with a fraction or exponent; amounts are decimal *strings* |
+| No silent overflow | every operation is checked and returns an error; release builds also set `overflow-checks = true` |
+| Nothing is created or lost | every distribution is conservation-checked to the micro-unit; period cash is reconciled; pro-rata splits use largest-remainder |
+| No third-party code | `tests/no_float.rs` asserts `[dependencies]` is empty |
+| Plan and engine cannot drift | `make fixtures-check` fails if the committed test plans differ from what the OCaml compiler emits today |
+| Bit-identical results | all maths, including XIRR, is integer arithmetic, so output is identical across platforms (tested) |
+
+### 4.2 Waterfall conventions
+
+- **Units.** Money is an `i128` count of micro-units (1.000000 = 1,000,000). Rates are the plan's 10^6-scaled integers. Rounding is half away from zero, applied once per operation.
+- **Preferred return.** Accrues ACT/365 on unreturned capital, plus capitalised pref when `Compounded`. Compounded pref capitalises on each anniversary of the ledger's start; `Simple` never capitalises. Distributions pay return of capital first, then pref, as the plan's tier order dictates.
+- **Catch-up.** With target carry `t`, GP share `g`, cumulative LP profit `L` and cumulative GP carry `G`, a distribution of `X` closes the gap when `X = (t*L - (1-t)*G) / (g - t)`. The engine pays exactly that amount into the catch-up, then splits. This stays correct across partial distributions and later capital calls.
+- **Escrow.** The holdback percentage of each GP carry payment goes to the escrow balance.
+- **European** carry runs one pooled ledger. **American** carry runs one ledger per deal, every flow must name its `deal`, and at the end the GP's total carry is compared with the whole-fund entitlement (a pooled replay of the same flows). Any excess is a clawback, taken from escrow first. What the escrow cannot cover is reported as `gp_shortfall`.
+- Same-day events process contributions before distributions.
+
+### 4.3 LBO model
+
+Per period: interest accrues ACT/365; Mezzanine interest is PIK; senior interest and scheduled amortisation are paid from cash, and any unpaid interest is capitalised and flags a payment default. Covenants from the plan are then tested on post-debt-service balances against annualised LTM EBITDA (window = `periods_per_year`, scaled up when fewer periods exist).
+
+| Plan covenant | Breach when |
+|---|---|
+| `MaxTotalLeverage(x)` | (senior + mezz) / LTM EBITDA > x; any debt against non-positive EBITDA is a breach |
+| `MaxSeniorLeverage(x)` | senior / LTM EBITDA > x |
+| `MinInterestCoverage(x)` | LTM EBITDA / LTM senior interest accrued < x |
+| `MinFixedChargeCoverage(x)` | (LTM EBITDA - LTM other cash costs) / (interest + scheduled amortisation) < x |
+
+Tests are exact integer cross-multiplications, never divisions. Consequences: `LockupDistributions` retains excess cash (released automatically in the first compliant period), `CashSweep(p)` diverts a further p% of remaining excess to senior then mezzanine, and `EventOfDefault` flags default and blocks distributions. Optional exit repays lenders from enterprise value plus retained cash, reports any lender shortfall, and pays the remainder to equity.
+
+### 4.4 Continuation fund
+
+The asset is deemed sold at reference NAV through the waterfall ledger, which crystallises GP carry (with escrow holdback) and fixes net LP value. That value is split across participating LPs pro rata to paid-in capital. A **Cash-Out** LP receives `price% x net value`. A **Roll-Over** LP receives continuation-vehicle units valued at the same transaction price, so rolling and selling LPs are priced consistently with the incoming buyers. The report gives buyer capital required, vehicle size, rolling-LP ownership, GP carry crystallised and paid, and each LP's discount cost. Both elections are validated against what the plan offers.
+
+### 4.5 Metrics
+
+DPI, RVPI and TVPI are net to LPs; residual NAV is valued by deemed liquidation after carry. Gross MOIC and gross IRR are pre-carry. **XIRR** uses ACT/365 (Excel-compatible), solved by integer bisection over fixed-point `ln`/`exp` on a 10^12 grid (resolution 1e-12). It searches (-99%, +10000%] for the first NPV sign change, so for conventional cash flows the root is unique.
+
+### 4.6 Scenario format
+
+```json
+{
+  "company":      { "name": "...", "start": "2021-01-01", "periods_per_year": 4, "opening_cash": "0",
+                    "senior": { "principal": "60", "cash_rate_pct": "8.0",
+                                "amort_pct_per_period": "1.0", "sweep_pct": "50.0" },
+                    "mezz":   { "principal": "15", "pik_rate_pct": "12.0" },
+                    "periods": [ { "end": "2021-04-01", "ebitda": "4.0", "other_cash_costs": "1.0" } ],
+                    "exit_enterprise_value": "190" },
+  "fund":         { "flows": [ { "date": "2021-01-01", "kind": "contribution", "amount": "100" } ],
+                    "include_company_distributions": true, "as_of": "2023-01-01",
+                    "residuals": [ { "nav": "150" } ] },
+  "continuation": { "date": "2022-01-01", "asset": null, "nav": "130",
+                    "lps": [ { "id": "LP-A", "paid_in": "60", "election": "cash_out" },
+                             { "id": "LP-B", "paid_in": "40", "election": "roll_over" } ] }
+}
+```
+
+All three sections are optional. Full examples are in `engine-rust/examples/`.
+
+### 4.7 Modelling limits (Phase 2)
+
+Not modelled: management fees and fund expenses, GP commitment, multiple currencies, non-pari-passu LP terms, revolvers, and tax. Covenants are tested on balances before discretionary prepayments. Clawback is settled on realised flows only; the stochastic clawback VaR arrives with the Phase 3 pricer.
+
+---
+
+## 5. Quickstart
+
+Requires OCaml >= 4.14 with `dune` >= 3.0 and `menhir`, and Rust >= 1.75 (CI pins 1.75.0).
 
 ```sh
 opam install dune menhir
-make dsl-test        # unit tests
-make dsl-examples    # compile examples/*.lpa to build/plans/*.plan.json
+make test            # OCaml tests, rustfmt + clippy, Rust tests, cross-language e2e
+make e2e             # DSL -> plan -> engine -> build/reports/*.json
+make dsl-test        # OCaml DSL tests only
+make rust-test       # Rust engine tests only
 ```
 
 Compile your own agreement:
@@ -207,23 +288,27 @@ dune exec ./bin/lpac.exe -- compile examples/fund_i.lpa -o plan.json
 
 Diagnostics print as `file:line:col: error[E126]: message`, and the process exits 1 on any error.
 
-## 5. Repository layout
+## 6. Repository layout
 
 ```
 shadownav/
-  Makefile                      root build (dsl-build, dsl-test, dsl-examples)
-  .github/workflows/ci.yml      CI
+  Makefile                      root build (dsl-*, rust-*, fixtures-check, e2e)
+  .github/workflows/ci.yml      CI: OCaml, Rust (pinned + stable), cross-language e2e
   lpa-dsl-ocaml/                Phase 1
     dune-project
     src/ ast.ml lexer.mll parser.mly typechecker.ml(i) export.ml compile.ml
     bin/lpac.ml                 CLI
     test/test_dsl.ml            tests
     examples/*.lpa
-  engine-rust/                  Phase 2 (planned)
+  engine-rust/                  Phase 2
+    Cargo.toml  Cargo.lock      zero dependencies
+    src/  fixed date json plan waterfall xirr metrics lbo continuation scenario
+    tests/                      end_to_end, no_float, fixtures/ (real OCaml output)
+    examples/                   scenario files
   pricer-cpp/                   Phase 3 (planned)
   viz-python/                   Phase 4 (planned)
 ```
 
-## 6. Disclaimer
+## 7. Disclaimer
 
 ShadowNAV is research and engineering software. It is not investment, legal, or tax advice, and it does not replace an LPA, a fairness opinion, or counsel review.

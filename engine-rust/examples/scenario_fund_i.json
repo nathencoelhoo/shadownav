@@ -1,0 +1,89 @@
+{
+  "company": {
+    "name": "TargetCo",
+    "start": "2021-01-01",
+    "periods_per_year": 4,
+    "opening_cash": "0",
+    "senior": {
+      "principal": "60",
+      "cash_rate_pct": "8.0",
+      "amort_pct_per_period": "1.0",
+      "sweep_pct": "50.0"
+    },
+    "mezz": {
+      "principal": "15",
+      "pik_rate_pct": "12.0"
+    },
+    "periods": [
+      {
+        "end": "2021-04-01",
+        "ebitda": "4.0",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2021-07-01",
+        "ebitda": "4.2",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2021-10-01",
+        "ebitda": "4.4",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2022-01-01",
+        "ebitda": "4.7",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2022-04-01",
+        "ebitda": "5.0",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2022-07-01",
+        "ebitda": "5.3",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2022-10-01",
+        "ebitda": "5.6",
+        "other_cash_costs": "1.0"
+      },
+      {
+        "end": "2023-01-01",
+        "ebitda": "6.0",
+        "other_cash_costs": "1.0"
+      }
+    ],
+    "exit_enterprise_value": "190"
+  },
+  "fund": {
+    "flows": [
+      {
+        "date": "2021-01-01",
+        "kind": "contribution",
+        "amount": "100"
+      }
+    ],
+    "include_company_distributions": true,
+    "as_of": "2023-01-01"
+  },
+  "continuation": {
+    "date": "2022-01-01",
+    "asset": null,
+    "nav": "130",
+    "lps": [
+      {
+        "id": "LP-A",
+        "paid_in": "60",
+        "election": "cash_out"
+      },
+      {
+        "id": "LP-B",
+        "paid_in": "40",
+        "election": "roll_over"
+      }
+    ]
+  }
+}

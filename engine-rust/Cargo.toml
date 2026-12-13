@@ -1,0 +1,21 @@
+[package]
+name = "shadownav-engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Zero-float i128 fixed-point waterfall, LBO and continuation-fund engine for ShadowNAV"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "shadownav_engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shadownav-engine"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+overflow-checks = true

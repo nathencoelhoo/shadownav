@@ -1,0 +1,52 @@
+{
+  "schema": "shadownav.execution-plan/1",
+  "scale": 1000000,
+  "fund": {
+    "name": "ShadowNAV Fund I",
+    "structure": "European",
+    "waterfall": [
+      {
+        "seq": 0,
+        "op": "ReturnOfCapital"
+      },
+      {
+        "seq": 1,
+        "op": "PreferredReturn",
+        "rate": 80000,
+        "compounding": "Compounded"
+      },
+      {
+        "seq": 2,
+        "op": "GPCatchUp",
+        "gp_share": 1000000,
+        "target_carry": 200000
+      },
+      {
+        "seq": 3,
+        "op": "CarriedInterestSplit",
+        "lp": 800000,
+        "gp": 200000
+      },
+      {
+        "seq": 4,
+        "op": "ClawbackEscrow",
+        "holdback": 150000
+      }
+    ],
+    "covenants": [
+      {
+        "seq": 0,
+        "metric": "MaxTotalLeverage",
+        "threshold": 5500000,
+        "action": {
+          "type": "LockupDistributions"
+        }
+      }
+    ],
+    "continuation": {
+      "roll_over_option": true,
+      "cash_out_price_nav": 935000
+    }
+  },
+  "warnings": []
+}
