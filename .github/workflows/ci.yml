@@ -33,6 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 1.75.0 is the pinned, linted toolchain; stable guards forward compatibility.
         toolchain: ["1.75.0", "stable"]
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
@@ -46,9 +47,38 @@ jobs:
       - name: Unit, integration and zero-float audit tests
         run: make rust-test
 
+  pricer-cpp:
+    name: C++ pricer (${{ matrix.cxx }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (-Werror) and test
+        run: make cpp-test
+
+  pricer-sanitizers:
+    name: C++ sanitizers (${{ matrix.san }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        san: ["address,undefined", "thread"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lower ASLR entropy so ThreadSanitizer can map memory
+        if: matrix.san == 'thread'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Tests under ${{ matrix.san }}
+        run: make cpp-sanitize SAN="${{ matrix.san }}"
+
   e2e:
-    name: Cross-language contract (OCaml plan -> Rust engine)
-    needs: [dsl-ocaml, engine-rust]
+    name: Cross-language contract (OCaml plan -> Rust engine -> C++ pricer)
+    needs: [dsl-ocaml, engine-rust, pricer-cpp]
     runs-on: ubuntu-latest
     env:
       RUSTUP_TOOLCHAIN: "1.75.0"
@@ -66,5 +96,5 @@ jobs:
       - name: Upload reports
         uses: actions/upload-artifact@v4
         with:
-          name: engine-reports
+          name: reports
           path: build/reports/*.json
