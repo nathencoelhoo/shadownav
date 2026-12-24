@@ -1,0 +1,30 @@
+{
+  "fund": {
+    "flows": [
+      { "date": "2020-06-30", "kind": "contribution", "amount": "60", "deal": "A" },
+      { "date": "2020-06-30", "kind": "contribution", "amount": "70", "deal": "B" },
+      { "date": "2020-06-30", "kind": "contribution", "amount": "70", "deal": "C" },
+      { "date": "2023-06-30", "kind": "distribution", "amount": "150", "deal": "A" }
+    ],
+    "as_of": "2026-06-30"
+  },
+  "pricing": {
+    "seed": 20261214,
+    "paths": 500000,
+    "discount_rate_pct": "15.0",
+    "var_levels": [ "0.95", "0.99" ],
+    "correlation": { "ebitda": "0.35", "multiple": "0.55", "cross": "0.10", "cross_same": "0.25" },
+    "assets": [
+      { "name": "B", "ebitda0": "9", "ebitda_growth_pct": "2", "ebitda_vol_pct": "35",
+        "multiple0": "9", "multiple_long_run": "9.5", "multiple_vol_pct": "22", "multiple_mean_reversion": "0.5",
+        "net_debt0": "50", "net_debt_exit": "50", "exit_date": "2028-06-30" },
+      { "name": "C", "ebitda0": "10", "ebitda_growth_pct": "3", "ebitda_vol_pct": "30",
+        "multiple0": "9", "multiple_long_run": "9.5", "multiple_vol_pct": "20", "multiple_mean_reversion": "0.5",
+        "net_debt0": "55", "net_debt_exit": "55", "exit_date": "2029-12-31" }
+    ],
+    "sensitivity": {
+      "discount_rates_pct": [ "10.0", "15.0", "20.0" ],
+      "multiple_shifts": [ "-1.0", "0", "1.0" ]
+    }
+  }
+}

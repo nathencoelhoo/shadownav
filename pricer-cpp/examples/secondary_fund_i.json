@@ -1,0 +1,35 @@
+{
+  "fund": {
+    "flows": [
+      { "date": "2021-03-31", "kind": "contribution", "amount": "40" },
+      { "date": "2022-06-30", "kind": "contribution", "amount": "35" },
+      { "date": "2023-09-30", "kind": "contribution", "amount": "25" },
+      { "date": "2025-03-31", "kind": "distribution", "amount": "20" }
+    ],
+    "as_of": "2026-06-30"
+  },
+  "pricing": {
+    "seed": 20261214,
+    "paths": 500000,
+    "antithetic": true,
+    "discount_rate_pct": "15.0",
+    "stake_pct": "100",
+    "var_levels": [ "0.95", "0.99" ],
+    "correlation": { "ebitda": "0.35", "multiple": "0.55", "cross": "0.15", "cross_same": "0.25" },
+    "assets": [
+      { "name": "Alpha", "ebitda0": "12", "ebitda_growth_pct": "3", "ebitda_vol_pct": "22",
+        "multiple0": "11", "multiple_long_run": "10.5", "multiple_vol_pct": "18", "multiple_mean_reversion": "0.5",
+        "net_debt0": "60", "net_debt_exit": "56", "exit_date": "2028-06-30" },
+      { "name": "Beta", "ebitda0": "7", "ebitda_growth_pct": "4", "ebitda_vol_pct": "30",
+        "multiple0": "12", "multiple_long_run": "11", "multiple_vol_pct": "20", "multiple_mean_reversion": "0.5",
+        "net_debt0": "40", "net_debt_exit": "38", "ownership_pct": "90", "exit_date": "2029-06-30" },
+      { "name": "Gamma", "ebitda0": "5", "ebitda_growth_pct": "2", "ebitda_vol_pct": "25",
+        "multiple0": "9", "multiple_long_run": "10", "multiple_vol_pct": "15", "multiple_mean_reversion": "0.6",
+        "net_debt0": "18", "net_debt_exit": "17", "exit_date": "2027-12-31" }
+    ],
+    "sensitivity": {
+      "discount_rates_pct": [ "10.0", "12.5", "15.0", "17.5", "20.0" ],
+      "multiple_shifts": [ "-2.0", "-1.0", "0", "1.0", "2.0" ]
+    }
+  }
+}
