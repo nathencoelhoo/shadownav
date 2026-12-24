@@ -8,7 +8,7 @@ ShadowNAV turns the legal text of a Limited Partnership Agreement into an execut
 |---|---|---|---|
 | 1 | `lpa-dsl-ocaml/` LPA and covenant DSL compiler | OCaml | **Implemented** |
 | 2 | `engine-rust/` fixed-point waterfall and LBO core | Rust | **Implemented** |
-| 3 | `pricer-cpp/` parallel secondary NAV Monte Carlo | C++20 | Planned |
+| 3 | `pricer-cpp/` parallel secondary NAV Monte Carlo | C++20 | **Implemented** |
 | 4 | `viz-python/` institutional tear-sheets | Python | Planned |
 
 ---
@@ -40,16 +40,16 @@ Distributions are applied in strict order of priority:
 
 Portfolio companies are levered. Lenders impose **maintenance covenants** tested against reported EBITDA, for example `MaxTotalLeverage(5.5x)` for total debt to EBITDA. A breach triggers consequences that propagate up to the fund: distributions from that company are locked up, excess cash is swept to lenders, or an event of default begins. Those consequences change when and how much cash reaches the fund waterfall, so covenants belong in the same legal document model as the waterfall. The DSL expresses them as `Metric(threshold) -> Consequence`.
 
-### 1.4 Secondary pricing (Phase 3 design)
+### 1.4 Secondary pricing
 
-A secondary buyer prices an LP stake as a discount or premium to reported NAV. NAV is a stale, model-based mark, so the price should reflect the distribution of outcomes, not the mark alone. The planned pricer will:
+A secondary buyer prices an LP stake as a discount or premium to reported NAV. NAV is a stale, model-based mark, so the price should reflect the distribution of outcomes, not the mark alone. The pricer:
 
 - simulate correlated EBITDA growth and exit multiples per portfolio company over 500,000+ paths;
 - push each path through the compiled waterfall and covenant logic to get LP cash flows;
 - discount at a target return to obtain a price per path, and report price as a percentage of NAV;
 - report the distribution of GP clawback liability and its Value-at-Risk, since clawback exposure is the tail event the escrow is sized against.
 
-Reproducibility is a design requirement: counter-based random streams and a fixed path-to-thread partition so results are bit-identical regardless of core count.
+Reproducibility is a design requirement: counter-based random streams and fixed-order block reduction make results bit-identical regardless of core count (section 5).
 
 ---
 
@@ -262,20 +262,102 @@ All three sections are optional. Full examples are in `engine-rust/examples/`.
 
 ### 4.7 Modelling limits (Phase 2)
 
-Not modelled: management fees and fund expenses, GP commitment, multiple currencies, non-pari-passu LP terms, revolvers, and tax. Covenants are tested on balances before discretionary prepayments. Clawback is settled on realised flows only; the stochastic clawback VaR arrives with the Phase 3 pricer.
+Not modelled: management fees and fund expenses, GP commitment, multiple currencies, non-pari-passu LP terms, revolvers, and tax. Covenants are tested on balances before discretionary prepayments. Clawback is settled on realised flows only; the forward-looking clawback distribution and VaR are estimated by the Phase 3 pricer (section 5).
 
 ---
 
-## 5. Quickstart
+## 5. The C++ pricer (Phase 3)
 
-Requires OCaml >= 4.14 with `dune` >= 3.0 and `menhir`, and Rust >= 1.75 (CI pins 1.75.0).
+`pricer-cpp/` is a header-only, dependency-free C++20 Monte Carlo simulator. It prices an LP stake in a fund as a discount or premium to NAV, and quantifies the GP clawback tail risk.
+
+```sh
+make cpp-test        # 98 checks, -Werror
+make cpp-sanitize    # the same tests under ASan+UBSan and ThreadSanitizer
+shadownav-pricer price --plan fund.plan.json --scenario secondary.json --threads 8 --out pricing.json
+```
+
+### 5.1 Model
+
+For each remaining portfolio company *i*, exiting at time *T* (ACT/365 years from the as-of date):
+
+| Quantity | Process |
+|---|---|
+| EBITDA at exit | geometric Brownian motion: `ln E_T = ln E_0 + (mu - sigma_e^2/2) T + sigma_e sqrt(T) X_i` |
+| Exit multiple | Ornstein-Uhlenbeck in log space around a long-run level: mean `ln m_lr + (ln m_0 - ln m_lr) e^(-kT)`, variance `sigma_m^2 (1 - e^(-2kT)) / (2k)` |
+| Equity to the fund | `ownership * max(0, E_T * M_T - net_debt_exit)` (limited liability) |
+
+The `2K` shocks (K EBITDA, K multiple) are jointly normal with a configured correlation structure (EBITDA-EBITDA, multiple-multiple, cross, and same-asset cross), built by Cholesky factorisation. A matrix that is not positive definite is rejected with a clear error.
+
+Each path then flows through the **real LPA waterfall** from the OCaml plan: scheduled capital calls, deal-by-deal or pooled ledgers, preferred return, catch-up, split, and escrow. For American carry, the GP's carry is compared with the whole-fund entitlement at the end, and any clawback is settled against escrow first. The LP stake's value per path is the discounted sum of LP cash flows at the buyer's target return, including escrow recoveries. Unfunded future capital calls are paid by the buyer and reduce the price.
+
+### 5.2 Outputs
+
+- **Price:** expected PV, standard error, `price_pct_nav` and `discount_pct`, a 95% confidence interval, PV percentiles (p05, p50, p95), and the probability that PV falls below NAV. NAV is the LP-class value after unrealised carry, from a deemed liquidation of the marks through the waterfall (or an explicit `reported_lp_nav`).
+- **Clawback risk:** expected clawback, probability of any clawback, VaR and CVaR at configurable levels, and the same for the *shortfall* the escrow cannot cover.
+- **Sensitivity grid:** price as % of NAV across discount rates and exit-multiple shifts (turns of multiple on the median), using common random numbers so cells are directly comparable. This is the data the Phase 4 heatmaps will use.
+
+Illustrative results from `pricer-cpp/examples/` at 500,000 paths (about 1.5 s on one core for the whole report, grid included):
+
+| Example | Result |
+|---|---|
+| `secondary_fund_i.json` (European, 3 assets, 15% target return) | 88.0% of NAV (a 12.0% discount), 95% CI 87.99% to 88.09% |
+| `secondary_fund_ii.json` (American, deals B and C underwater) | clawback probability 86%, expected clawback 13.7, VaR(95%) 18.0, which equals all carry already paid on deal A. The 20% escrow covers only 3.6 of it |
+
+These use illustrative inputs; they are not market data.
+
+### 5.3 Determinism and validation
+
+| Claim | How it is established |
+|---|---|
+| Results do not depend on the thread count | A path's random numbers are a pure function of `(seed, path, draw)` (counter-based, no shared generator). Threads claim fixed-size blocks dynamically, but per-block statistics are merged in block order and all post-processing is single-threaded. Tests compare per-path outputs **bit for bit** across 1, 2, 3, 7 and 16 threads, and the full JSON report including the sensitivity grid |
+| The waterfall kernel is correct | `make xcheck` runs the same deterministic scenarios through the exact Rust engine and the C++ kernel and requires agreement to 1e-6, for both European and American clawback cases |
+| The stochastic model is correct | `E[EBITDA x multiple]` is checked against the closed form for correlated lognormals at three correlations, within 5 standard errors; the random numbers are tested for moments and independence |
+| Variance reduction works | Antithetic pairs cut the standard error on a monotone payoff (tested) |
+| Per-path accounting | on every path, LP distributions + GP carry = exit proceeds; clawback = escrow recovery + shortfall; shortfall <= clawback |
+| Memory and thread safety | the full suite runs clean under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer |
+| Portability | built `-Werror` on GCC and Clang in CI; a 500,000-path report was byte-identical between them in testing |
+
+`-ffp-contract=off` is set so results do not depend on fused multiply-add availability, and fast-math is never enabled. **Bit-identical across thread counts is guaranteed by construction. Bit-identical across different compilers, standard libraries or CPUs is not guaranteed**, since `exp`/`log`/`cos` come from the platform's math library.
+
+### 5.4 Scenario `pricing` section
+
+The `fund` section has the same format as the Rust engine's, and gives the history already realised. The `pricing` section adds:
+
+```json
+"pricing": {
+  "seed": 20261214, "paths": 500000, "antithetic": true,
+  "discount_rate_pct": "15.0", "stake_pct": "100",
+  "correlation": { "ebitda": "0.35", "multiple": "0.55", "cross": "0.15", "cross_same": "0.25" },
+  "assets": [ { "name": "Alpha", "deal": "A", "ebitda0": "12", "ebitda_growth_pct": "3", "ebitda_vol_pct": "22",
+                "multiple0": "11", "multiple_long_run": "10.5", "multiple_vol_pct": "18",
+                "multiple_mean_reversion": "0.5", "net_debt0": "60", "net_debt_exit": "56",
+                "ownership_pct": "100", "exit_date": "2028-06-30" } ],
+  "future_calls": [ { "date": "2028-01-01", "amount": "5", "deal": "A" } ],
+  "sensitivity": { "discount_rates_pct": ["10", "15", "20"], "multiple_shifts": ["-1", "0", "1"] },
+  "var_levels": ["0.95", "0.99"]
+}
+```
+
+Under American carry every flow, call and asset must name its `deal`. `--paths`, `--seed` and `--threads` override the file.
+
+### 5.5 Modelling limits (Phase 3)
+
+Exit proceeds are modelled directly, with one exit per asset and deterministic net debt at exit, so debt dynamics and covenant lockups from the Rust LBO model do not feed the simulation. The discount rate is the buyer's target return, supplied by the user, and paths are under the real-world measure. Distributions are lognormal. Fees, expenses and the GP's direct credit risk are not modelled: a clawback shortfall the escrow cannot cover is treated as unrecovered by LPs.
+
+---
+
+## 6. Quickstart
+
+Requires OCaml >= 4.14 with `dune` >= 3.0 and `menhir`, Rust >= 1.75 (CI pins 1.75.0), a C++20 compiler (GCC or Clang) with CMake >= 3.16, and Python 3.
 
 ```sh
 opam install dune menhir
-make test            # OCaml tests, rustfmt + clippy, Rust tests, cross-language e2e
-make e2e             # DSL -> plan -> engine -> build/reports/*.json
+make test            # all tests, lints, and the cross-language e2e
+make e2e             # DSL -> plan -> engine + pricer -> build/reports/*.json, plus xcheck
+make cpp-sanitize    # pricer under ASan+UBSan and TSan
 make dsl-test        # OCaml DSL tests only
 make rust-test       # Rust engine tests only
+make cpp-test        # C++ pricer tests only
 ```
 
 Compile your own agreement:
@@ -288,12 +370,14 @@ dune exec ./bin/lpac.exe -- compile examples/fund_i.lpa -o plan.json
 
 Diagnostics print as `file:line:col: error[E126]: message`, and the process exits 1 on any error.
 
-## 6. Repository layout
+## 7. Repository layout
 
 ```
 shadownav/
-  Makefile                      root build (dsl-*, rust-*, fixtures-check, e2e)
-  .github/workflows/ci.yml      CI: OCaml, Rust (pinned + stable), cross-language e2e
+  Makefile                      root build (dsl-*, rust-*, cpp-*, fixtures-check, xcheck, e2e)
+  .github/workflows/ci.yml      CI: OCaml, Rust (pinned + stable), C++ (GCC + Clang), sanitizers, e2e
+  tools/xcheck.py               C++ kernel vs exact Rust engine
+  tools/xcheck/                 deterministic cross-check scenarios
   lpa-dsl-ocaml/                Phase 1
     dune-project
     src/ ast.ml lexer.mll parser.mly typechecker.ml(i) export.ml compile.ml
@@ -305,10 +389,15 @@ shadownav/
     src/  fixed date json plan waterfall xirr metrics lbo continuation scenario
     tests/                      end_to_end, no_float, fixtures/ (real OCaml output)
     examples/                   scenario files
-  pricer-cpp/                   Phase 3 (planned)
+  pricer-cpp/                   Phase 3
+    CMakeLists.txt
+    include/shadownav/          json date plan waterfall rng linalg model pricer (header-only)
+    src/main.cpp                CLI
+    tests/test_pricer.cpp       98 checks
+    examples/                   secondary_fund_i.json, secondary_fund_ii.json
   viz-python/                   Phase 4 (planned)
 ```
 
-## 7. Disclaimer
+## 8. Disclaimer
 
 ShadowNAV is research and engineering software. It is not investment, legal, or tax advice, and it does not replace an LPA, a fairness opinion, or counsel review.
