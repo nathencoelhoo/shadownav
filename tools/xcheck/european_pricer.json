@@ -1,0 +1,14 @@
+{
+  "fund": {
+    "flows": [ { "date": "2021-01-01", "kind": "contribution", "amount": "100" } ],
+    "as_of": "2021-01-01"
+  },
+  "pricing": {
+    "seed": 1, "paths": 2000, "discount_rate_pct": "15.0",
+    "assets": [
+      { "name": "Deterministic", "ebitda0": "15", "multiple0": "10", "multiple_long_run": "10",
+        "ebitda_vol_pct": "0", "multiple_vol_pct": "0", "net_debt0": "0", "net_debt_exit": "0",
+        "exit_date": "2023-01-01" }
+    ]
+  }
+}

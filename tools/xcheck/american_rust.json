@@ -1,0 +1,11 @@
+{
+  "fund": {
+    "flows": [
+      { "date": "2021-01-01", "kind": "contribution", "amount": "100", "deal": "A" },
+      { "date": "2021-01-01", "kind": "contribution", "amount": "100", "deal": "B" },
+      { "date": "2022-01-01", "kind": "distribution", "amount": "200", "deal": "A" },
+      { "date": "2022-01-01", "kind": "distribution", "amount": "20", "deal": "B" }
+    ],
+    "as_of": "2022-01-01"
+  }
+}

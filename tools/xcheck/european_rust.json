@@ -1,0 +1,9 @@
+{
+  "fund": {
+    "flows": [
+      { "date": "2021-01-01", "kind": "contribution", "amount": "100" },
+      { "date": "2023-01-01", "kind": "distribution", "amount": "150" }
+    ],
+    "as_of": "2023-01-01"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "fund": {
+    "flows": [
+      { "date": "2021-01-01", "kind": "contribution", "amount": "100", "deal": "A" },
+      { "date": "2021-01-01", "kind": "contribution", "amount": "100", "deal": "B" }
+    ],
+    "as_of": "2021-01-01"
+  },
+  "pricing": {
+    "seed": 1, "paths": 2000, "discount_rate_pct": "15.0",
+    "assets": [
+      { "name": "A", "ebitda0": "20", "multiple0": "10", "multiple_long_run": "10",
+        "ebitda_vol_pct": "0", "multiple_vol_pct": "0", "net_debt0": "0", "net_debt_exit": "0",
+        "exit_date": "2022-01-01" },
+      { "name": "B", "ebitda0": "2", "multiple0": "10", "multiple_long_run": "10",
+        "ebitda_vol_pct": "0", "multiple_vol_pct": "0", "net_debt0": "0", "net_debt_exit": "0",
+        "exit_date": "2022-01-01" }
+    ]
+  }
+}
