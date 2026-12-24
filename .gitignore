@@ -1,5 +1,6 @@
 _build/
 build/
+build-*/
 *.install
 target/
 __pycache__/
