@@ -35,6 +35,15 @@ fn fund_i_scenario_produces_a_complete_consistent_report() {
     assert_eq!(get(totals, "unreturned_capital"), "0.000000");
     assert_eq!(get(report.req("company").unwrap(), "total_distributed"), gross);
 
+    // the LP cash-flow series reconciles to the totals: sum = LP distributions - paid-in
+    let series = fund.req("lp_cash_flows").unwrap().as_arr().unwrap();
+    assert!(!series.is_empty());
+    let dates: Vec<&str> = series.iter().map(|f| f.req("date").unwrap().as_str().unwrap()).collect();
+    assert!(dates.windows(2).all(|w| w[0] <= w[1]), "series must be chronological");
+    let net: i128 = series.iter().map(|f| micros(f.req("amount").unwrap().as_str().unwrap())).sum();
+    assert_eq!(net, micros(&lp) - micros(&get(totals, "paid_in")));
+    assert!(series[0].req("amount").unwrap().as_str().unwrap().starts_with('-'), "first flow is a capital call");
+
     let metrics = fund.req("metrics").unwrap();
     assert!(get(metrics, "gross_moic").ends_with('x'));
     let cont = report.req("continuation").unwrap();
