@@ -171,6 +171,13 @@ fn fund_json(r: &FundReport, m: &Metrics) -> Result<Json> {
             ("gp_paid", Json::amount(a.gp_paid()?)),
         ]));
     }
+    // LP net cash flows in chronological order: -capital calls, +LP distributions,
+    // +clawback recovered from escrow. This is the series a J-curve is drawn from.
+    let lp_flows: Vec<Json> = r
+        .lp_flows
+        .iter()
+        .map(|(d, a)| Json::obj(vec![("date", Json::str(d.to_string())), ("amount", Json::amount(*a))]))
+        .collect();
     let s = &r.settlement;
     Ok(Json::obj(vec![
         ("as_of", Json::str(r.as_of.to_string())),
@@ -203,6 +210,7 @@ fn fund_json(r: &FundReport, m: &Metrics) -> Result<Json> {
             ]),
         ),
         ("metrics", metrics_json(m)),
+        ("lp_cash_flows", Json::Arr(lp_flows)),
         ("allocations", Json::Arr(allocs)),
     ]))
 }
