@@ -161,6 +161,34 @@ inline double fraction_if(const std::vector<double>& v, double threshold, bool g
     return v.empty() ? 0.0 : static_cast<double>(c) / static_cast<double>(v.size());
 }
 
+// Fixed-width histogram. Values outside [lo, hi] are counted in below/above so
+// that below + sum(counts) + above equals the sample size exactly.
+struct Histogram {
+    double lo = 0.0, hi = 0.0;
+    std::vector<size_t> counts;
+    size_t below = 0, above = 0;
+};
+
+inline Histogram make_histogram(const std::vector<double>& v, double lo, double hi, size_t bins) {
+    Histogram h;
+    h.lo = lo;
+    h.hi = hi;
+    h.counts.assign(bins, 0);
+    const double w = hi - lo;
+    for (double x : v) {
+        if (x < lo) {
+            ++h.below;
+        } else if (x > hi) {
+            ++h.above;
+        } else {
+            size_t i = w > 0.0 ? static_cast<size_t>((x - lo) / w * static_cast<double>(bins)) : 0;
+            if (i >= bins) i = bins - 1;
+            ++h.counts[i];
+        }
+    }
+    return h;
+}
+
 struct VarRow {
     double level = 0, due_var = 0, due_cvar = 0, shortfall_var = 0, shortfall_cvar = 0;
 };
@@ -177,6 +205,10 @@ struct PricingResult {
     double mean_gross = 0, mean_lp_dist = 0, mean_gp_carry = 0, mean_calls = 0, mean_escrow = 0;
     double mean_due = 0, prob_due = 0, mean_shortfall = 0, prob_shortfall = 0;
     std::vector<VarRow> var_rows;
+    Histogram pv_hist;            // PV as % of NAV, range [p01, p99]
+    bool has_due_hist = false;    // false when no path owes any clawback
+    size_t due_zero = 0;          // paths with no clawback
+    Histogram due_hist;           // positive clawback amounts, range (0, max]
     std::vector<std::vector<GridCell>> grid;  // [shift][rate]
     PassResult headline;                      // raw per-path arrays (tests, diagnostics)
 };
@@ -201,6 +233,15 @@ inline PricingResult price(const Model& m, unsigned threads) {
     out.p95 = 100.0 * quantile_sorted(sorted, 0.95) / m.nav_lp;
     out.prob_below_nav = fraction_if(h.pv, m.nav_lp, false);
 
+    {
+        std::vector<double> pct(h.pv.size());
+        for (size_t i = 0; i < pct.size(); ++i) pct[i] = 100.0 * h.pv[i] / m.nav_lp;
+        double lo = 100.0 * quantile_sorted(sorted, 0.01) / m.nav_lp;
+        double hi = 100.0 * quantile_sorted(sorted, 0.99) / m.nav_lp;
+        if (!(hi > lo)) hi = lo + 1.0;
+        out.pv_hist = make_histogram(pct, lo, hi, 40);
+    }
+
     out.mean_gross = seq_mean(h.gross);
     out.mean_lp_dist = seq_mean(h.lp_dist);
     out.mean_gp_carry = seq_mean(h.gp_carry);
@@ -214,6 +255,14 @@ inline PricingResult price(const Model& m, unsigned threads) {
     std::vector<double> due = h.due, sf = h.shortfall;
     std::sort(due.begin(), due.end());
     std::sort(sf.begin(), sf.end());
+    if (!due.empty() && due.back() > 0.0) {
+        std::vector<double> positive;
+        for (double x : due)
+            if (x > 0.0) positive.push_back(x);
+        out.has_due_hist = true;
+        out.due_zero = due.size() - positive.size();
+        out.due_hist = make_histogram(positive, 0.0, due.back(), 20);
+    }
     for (double lvl : m.cfg.var_levels) {
         VarRow r;
         r.level = lvl;
@@ -253,6 +302,17 @@ inline Json fnum(double v, int decimals = 6) {
     return Json::raw(buf);
 }
 
+inline Json hist_json(const Histogram& h, int decimals) {
+    std::vector<Json> counts;
+    for (size_t c : h.counts) counts.push_back(Json::raw(std::to_string(c)));
+    return Json::obj({{"lo", fnum(h.lo, decimals)},
+                      {"hi", fnum(h.hi, decimals)},
+                      {"bins", Json::raw(std::to_string(h.counts.size()))},
+                      {"counts", Json::arr(std::move(counts))},
+                      {"below", Json::raw(std::to_string(h.below))},
+                      {"above", Json::raw(std::to_string(h.above))}});
+}
+
 inline Json report_json(const Model& m, const PricingResult& r) {
     const Config& c = m.cfg;
     const double stake = c.stake;
@@ -282,7 +342,8 @@ inline Json report_json(const Model& m, const PricingResult& r) {
                    {"ci95_pct_nav", Json::arr({fnum(r.ci_lo_pct, 4), fnum(r.ci_hi_pct, 4)})},
                    {"pv_pct_nav_percentiles",
                     Json::obj({{"p05", fnum(r.p05, 4)}, {"p50", fnum(r.p50, 4)}, {"p95", fnum(r.p95, 4)}})},
-                   {"prob_pv_below_nav", fnum(r.prob_below_nav, 6)}}));
+                   {"prob_pv_below_nav", fnum(r.prob_below_nav, 6)},
+                   {"pv_pct_nav_histogram", hist_json(r.pv_hist, 4)}}));
     top.emplace_back("cash", Json::obj({{"expected_gross_exit_proceeds", fnum(r.mean_gross)},
                                         {"expected_lp_distributions", fnum(r.mean_lp_dist)},
                                         {"expected_future_calls", fnum(r.mean_calls)},
@@ -299,6 +360,11 @@ inline Json report_json(const Model& m, const PricingResult& r) {
                                             {"prob_due", fnum(r.prob_due, 6)},
                                             {"expected_shortfall", fnum(r.mean_shortfall)},
                                             {"prob_shortfall", fnum(r.prob_shortfall, 6)},
+                                            {"due_histogram",
+                                             r.has_due_hist
+                                                 ? Json::obj({{"zero_count", Json::raw(std::to_string(r.due_zero))},
+                                                              {"positive", hist_json(r.due_hist, 6)}})
+                                                 : Json::null()},
                                             {"var", Json::arr(std::move(vars))}}));
     if (!r.grid.empty()) {
         std::vector<Json> rates, shifts, price_rows, se_rows;
