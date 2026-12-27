@@ -356,6 +356,35 @@ static void test_structure_and_invariants() {
     check("unfunded commitment lowers the PV", nc.mean_pv > r.mean_pv);
 }
 
+static void test_histograms() {
+    std::puts("== histograms ==");
+    const Histogram h = make_histogram({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1, 11}, 0.0, 10.0, 5);
+    check("uniform values fill bins evenly; hi edge joins last bin",
+          h.counts == std::vector<size_t>({2, 2, 2, 2, 3}) && h.below == 1 && h.above == 1);
+    const Histogram flat = make_histogram({3.0, 3.0}, 3.0, 4.0, 4);
+    check("degenerate sample lands in the first bin", flat.counts[0] == 2);
+
+    const Plan p1 = fixture_plan("fund_i.plan.json");
+    const PricingResult r = price(model_of(kStochasticEuropean, p1), 2);
+    size_t total = r.pv_hist.below + r.pv_hist.above;
+    for (size_t c : r.pv_hist.counts) total += c;
+    check("price histogram accounts for every path", total == r.paths && r.pv_hist.counts.size() == 40);
+    check("price histogram trims ~1% in each tail",
+          r.pv_hist.below <= r.paths / 50 && r.pv_hist.above <= r.paths / 50 && r.pv_hist.below > 0);
+    check("European carry: no clawback histogram", !r.has_due_hist);
+
+    const Plan p2 = fixture_plan("fund_ii_deal_by_deal.plan.json");
+    const PricingResult a = price(model_of(kStochasticAmerican, p2), 2);
+    size_t pos = 0;
+    for (size_t c : a.due_hist.counts) pos += c;
+    check("clawback histogram: zero mass + positive mass = every path",
+          a.has_due_hist && a.due_zero + pos == a.paths && a.due_hist.below == 0 && a.due_hist.above == 0);
+    check("clawback mass matches prob_due", near(static_cast<double>(pos) / static_cast<double>(a.paths), a.prob_due, 1e-12));
+    const std::string js = report_json(model_of(kStochasticAmerican, p2), a).pretty();
+    check("histograms are present in the JSON report",
+          js.find("\"pv_pct_nav_histogram\"") != std::string::npos && js.find("\"due_histogram\"") != std::string::npos);
+}
+
 static void test_validation_errors() {
     std::puts("== input validation ==");
     const Plan p1 = fixture_plan("fund_i.plan.json");
@@ -419,6 +448,7 @@ int main() {
     test_thread_invariance();
     test_statistics();
     test_structure_and_invariants();
+    test_histograms();
     test_validation_errors();
     test_scale();
     std::printf("\n%d checks, %d failed\n", g_total, g_failed);
