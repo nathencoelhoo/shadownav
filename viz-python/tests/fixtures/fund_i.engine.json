@@ -1,0 +1,122 @@
+{
+  "schema": "shadownav.report/1",
+  "plan": {
+    "name": "ShadowNAV Fund I",
+    "structure": "European"
+  },
+  "fund": {
+    "as_of": "2026-06-30",
+    "totals": {
+      "paid_in": "100.000000",
+      "gross_distributions": "135.000000",
+      "lp_distributions": "128.000000",
+      "gp_carry_gross": "7.000000",
+      "escrow_held": "1.050000",
+      "gp_paid_net": "5.950000",
+      "unreturned_capital": "0.000000",
+      "pref_outstanding": "0.000000",
+      "residual_gross": "88.400000",
+      "residual_lp_value": "70.720000",
+      "residual_gp_carry": "17.680000"
+    },
+    "clawback_settlement": {
+      "date": "2026-03-31",
+      "carry_paid_gross": "7.000000",
+      "carry_entitled": "7.000000",
+      "clawback_due": "0.000000",
+      "from_escrow": "0.000000",
+      "gp_shortfall": "0.000000",
+      "escrow_released_to_gp": "1.050000"
+    },
+    "metrics": {
+      "paid_in": "100.000000",
+      "lp_distributions": "128.000000",
+      "residual_lp_value": "70.720000",
+      "dpi": "1.280000x",
+      "rvpi": "0.707200x",
+      "tvpi": "1.987200x",
+      "gross_moic": "2.234000x",
+      "net_irr": {
+        "percent": "22.306659%",
+        "rate_q12": 223066594423
+      },
+      "gross_irr": {
+        "percent": "25.843358%",
+        "rate_q12": 258433581393
+      }
+    },
+    "lp_cash_flows": [
+      {
+        "date": "2021-03-31",
+        "amount": "-40.000000"
+      },
+      {
+        "date": "2022-06-30",
+        "amount": "-35.000000"
+      },
+      {
+        "date": "2023-09-30",
+        "amount": "-25.000000"
+      },
+      {
+        "date": "2024-06-30",
+        "amount": "45.000000"
+      },
+      {
+        "date": "2025-03-31",
+        "amount": "50.000000"
+      },
+      {
+        "date": "2026-03-31",
+        "amount": "33.000000"
+      }
+    ],
+    "allocations": [
+      {
+        "date": "2024-06-30",
+        "deal": null,
+        "distribution": "45.000000",
+        "return_of_capital": "45.000000",
+        "preferred_return": "0.000000",
+        "catch_up_lp": "0.000000",
+        "catch_up_gp": "0.000000",
+        "split_lp": "0.000000",
+        "split_gp": "0.000000",
+        "lp_total": "45.000000",
+        "gp_carry_gross": "0.000000",
+        "escrow_withheld": "0.000000",
+        "gp_paid": "0.000000"
+      },
+      {
+        "date": "2025-03-31",
+        "deal": null,
+        "distribution": "50.000000",
+        "return_of_capital": "50.000000",
+        "preferred_return": "0.000000",
+        "catch_up_lp": "0.000000",
+        "catch_up_gp": "0.000000",
+        "split_lp": "0.000000",
+        "split_gp": "0.000000",
+        "lp_total": "50.000000",
+        "gp_carry_gross": "0.000000",
+        "escrow_withheld": "0.000000",
+        "gp_paid": "0.000000"
+      },
+      {
+        "date": "2026-03-31",
+        "deal": null,
+        "distribution": "40.000000",
+        "return_of_capital": "5.000000",
+        "preferred_return": "25.343200",
+        "catch_up_lp": "0.000000",
+        "catch_up_gp": "6.335800",
+        "split_lp": "2.656800",
+        "split_gp": "0.664200",
+        "lp_total": "33.000000",
+        "gp_carry_gross": "7.000000",
+        "escrow_withheld": "1.050000",
+        "gp_paid": "5.950000"
+      }
+    ]
+  }
+}

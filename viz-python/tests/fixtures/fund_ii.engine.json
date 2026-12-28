@@ -1,0 +1,88 @@
+{
+  "schema": "shadownav.report/1",
+  "plan": {
+    "name": "ShadowNAV Fund II (Deal-by-Deal)",
+    "structure": "American"
+  },
+  "fund": {
+    "as_of": "2026-06-30",
+    "totals": {
+      "paid_in": "200.000000",
+      "gross_distributions": "150.000000",
+      "lp_distributions": "132.000000",
+      "gp_carry_gross": "18.000000",
+      "escrow_held": "3.600000",
+      "gp_paid_net": "14.400000",
+      "unreturned_capital": "140.000000",
+      "pref_outstanding": "0.000000",
+      "residual_gross": "66.000000",
+      "residual_lp_value": "66.000000",
+      "residual_gp_carry": "0.000000"
+    },
+    "clawback_settlement": {
+      "date": "2023-06-30",
+      "carry_paid_gross": "18.000000",
+      "carry_entitled": "0.000000",
+      "clawback_due": "18.000000",
+      "from_escrow": "3.600000",
+      "gp_shortfall": "14.400000",
+      "escrow_released_to_gp": "0.000000"
+    },
+    "metrics": {
+      "paid_in": "200.000000",
+      "lp_distributions": "135.600000",
+      "residual_lp_value": "66.000000",
+      "dpi": "0.678000x",
+      "rvpi": "0.330000x",
+      "tvpi": "1.008000x",
+      "gross_moic": "1.080000x",
+      "net_irr": {
+        "percent": "0.200353%",
+        "rate_q12": 2003526902
+      },
+      "gross_irr": {
+        "percent": "1.993596%",
+        "rate_q12": 19935959495
+      }
+    },
+    "lp_cash_flows": [
+      {
+        "date": "2020-06-30",
+        "amount": "-60.000000"
+      },
+      {
+        "date": "2020-06-30",
+        "amount": "-70.000000"
+      },
+      {
+        "date": "2020-06-30",
+        "amount": "-70.000000"
+      },
+      {
+        "date": "2023-06-30",
+        "amount": "132.000000"
+      },
+      {
+        "date": "2023-06-30",
+        "amount": "3.600000"
+      }
+    ],
+    "allocations": [
+      {
+        "date": "2023-06-30",
+        "deal": "A",
+        "distribution": "150.000000",
+        "return_of_capital": "60.000000",
+        "preferred_return": "13.500000",
+        "catch_up_lp": "4.500000",
+        "catch_up_gp": "4.500000",
+        "split_lp": "54.000000",
+        "split_gp": "13.500000",
+        "lp_total": "132.000000",
+        "gp_carry_gross": "18.000000",
+        "escrow_withheld": "3.600000",
+        "gp_paid": "14.400000"
+      }
+    ]
+  }
+}

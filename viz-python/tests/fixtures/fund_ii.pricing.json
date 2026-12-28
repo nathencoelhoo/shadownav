@@ -1,0 +1,196 @@
+{
+  "schema": "shadownav.pricing/1",
+  "plan": {
+    "name": "ShadowNAV Fund II (Deal-by-Deal)",
+    "structure": "American"
+  },
+  "inputs": {
+    "paths": 500000,
+    "seed": 20261214,
+    "antithetic": true,
+    "as_of": "2026-06-30",
+    "discount_rate_pct": 15.0000,
+    "stake_pct": 100.0000,
+    "assets": 2
+  },
+  "nav": {
+    "lp_nav": 66.000000,
+    "gross_marks": 66.000000,
+    "unrealised_gp_carry": 0.000000,
+    "source": "waterfall_deemed_liquidation"
+  },
+  "price": {
+    "expected_pv_lp_class": 67.538683,
+    "expected_pv_stake": 67.538683,
+    "lp_nav_stake": 66.000000,
+    "std_error_lp_class": 0.051344,
+    "price_pct_nav": 102.3313,
+    "discount_pct": -2.3313,
+    "ci95_pct_nav": [
+      102.1789,
+      102.4838
+    ],
+    "pv_pct_nav_percentiles": {
+      "p05": 3.3412,
+      "p50": 78.4040,
+      "p95": 281.8713
+    },
+    "prob_pv_below_nav": 0.590696,
+    "pv_pct_nav_histogram": {
+      "lo": 3.3412,
+      "hi": 423.1937,
+      "bins": 40,
+      "counts": [
+        75351,
+        30887,
+        30769,
+        29677,
+        28499,
+        26441,
+        24789,
+        23102,
+        21504,
+        19829,
+        18214,
+        17444,
+        16019,
+        16119,
+        14344,
+        11877,
+        10600,
+        9619,
+        8852,
+        7794,
+        6994,
+        6153,
+        5506,
+        4931,
+        4239,
+        3703,
+        3126,
+        2876,
+        2457,
+        2060,
+        1862,
+        1627,
+        1388,
+        1263,
+        1133,
+        1034,
+        851,
+        783,
+        661,
+        623
+      ],
+      "below": 0,
+      "above": 5000
+    }
+  },
+  "cash": {
+    "expected_gross_exit_proceeds": 102.404123,
+    "expected_lp_distributions": 97.045185,
+    "expected_future_calls": 0.000000,
+    "expected_gp_carry_future": 5.358938,
+    "expected_escrow_held": 4.671788
+  },
+  "clawback": {
+    "expected_due": 13.708973,
+    "prob_due": 0.855826,
+    "expected_shortfall": 10.427819,
+    "prob_shortfall": 0.787128,
+    "due_histogram": {
+      "zero_count": 72087,
+      "positive": {
+        "lo": 0.000000,
+        "hi": 18.870890,
+        "bins": 20,
+        "counts": [
+          4723,
+          4828,
+          4914,
+          5095,
+          5085,
+          4997,
+          5128,
+          5131,
+          5137,
+          5236,
+          4955,
+          4870,
+          4545,
+          4571,
+          7544,
+          3270,
+          3282,
+          3496,
+          5973,
+          335133
+        ],
+        "below": 0,
+        "above": 0
+      }
+    },
+    "var": [
+      {
+        "level": 0.9500,
+        "clawback_var": 18.000000,
+        "clawback_cvar": 18.059808,
+        "shortfall_var": 14.400000,
+        "shortfall_cvar": 14.409589
+      },
+      {
+        "level": 0.9900,
+        "clawback_var": 18.000000,
+        "clawback_cvar": 18.298992,
+        "shortfall_var": 14.400000,
+        "shortfall_cvar": 14.447938
+      }
+    ]
+  },
+  "sensitivity": {
+    "discount_rates_pct": [
+      10.0000,
+      15.0000,
+      20.0000
+    ],
+    "multiple_shifts_turns": [
+      -1.0000,
+      0.0000,
+      1.0000
+    ],
+    "price_pct_nav": [
+      [
+        95.5927,
+        84.3386,
+        74.8853
+      ],
+      [
+        115.9190,
+        102.3313,
+        90.9119
+      ],
+      [
+        136.5465,
+        120.5934,
+        107.1810
+      ]
+    ],
+    "std_error_pct": [
+      [
+        0.0839,
+        0.0740,
+        0.0657
+      ],
+      [
+        0.0883,
+        0.0778,
+        0.0690
+      ],
+      [
+        0.0927,
+        0.0817,
+        0.0724
+      ]
+    ]
+  }
+}

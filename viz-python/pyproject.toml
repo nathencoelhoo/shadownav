@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shadownav-viz"
+version = "0.1.0"
+description = "Institutional tear-sheet charts for ShadowNAV engine and pricer reports"
+requires-python = ">=3.10"
+dependencies = ["matplotlib>=3.8,<4"]
+license = { text = "Apache-2.0" }
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+shadownav-viz = "shadownav_viz.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["shadownav_viz*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
