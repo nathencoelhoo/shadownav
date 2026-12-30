@@ -76,9 +76,27 @@ jobs:
       - name: Tests under ${{ matrix.san }}
         run: make cpp-sanitize SAN="${{ matrix.san }}"
 
+  viz-python:
+    name: Python tear-sheets (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: viz-python/requirements.txt
+      - run: pip install -r viz-python/requirements.txt
+      - name: Chart tests
+        run: make viz-test
+
   e2e:
-    name: Cross-language contract (OCaml plan -> Rust engine -> C++ pricer)
-    needs: [dsl-ocaml, engine-rust, pricer-cpp]
+    name: Cross-language contract (OCaml -> Rust -> C++ -> Python charts)
+    needs: [dsl-ocaml, engine-rust, pricer-cpp, viz-python]
     runs-on: ubuntu-latest
     env:
       RUSTUP_TOOLCHAIN: "1.75.0"
@@ -87,14 +105,25 @@ jobs:
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: "5.1"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: viz-python/requirements.txt
       - name: Install toolchains
         run: |
           opam install dune menhir --yes
           rustup toolchain install 1.75.0 --profile minimal
-      - name: Compile plans, check fixtures, run engine
-        run: opam exec -- make e2e
+          pip install -r viz-python/requirements.txt
+      - name: Compile plans, run engine and pricer, cross-check, draw charts
+        run: opam exec -- make charts
       - name: Upload reports
         uses: actions/upload-artifact@v4
         with:
           name: reports
           path: build/reports/*.json
+      - name: Upload tear-sheets
+        uses: actions/upload-artifact@v4
+        with:
+          name: tear-sheets
+          path: docs/img
