@@ -4,6 +4,8 @@ build-*/
 *.install
 target/
 __pycache__/
+.pytest_cache/
+*.egg-info/
 *.o
 *.exe
 .DS_Store
