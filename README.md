@@ -9,7 +9,7 @@ ShadowNAV turns the legal text of a Limited Partnership Agreement into an execut
 | 1 | `lpa-dsl-ocaml/` LPA and covenant DSL compiler | OCaml | **Implemented** |
 | 2 | `engine-rust/` fixed-point waterfall and LBO core | Rust | **Implemented** |
 | 3 | `pricer-cpp/` parallel secondary NAV Monte Carlo | C++20 | **Implemented** |
-| 4 | `viz-python/` institutional tear-sheets | Python | Planned |
+| 4 | `viz-python/` institutional tear-sheets | Python | **Implemented** |
 
 ---
 
@@ -239,6 +239,8 @@ The asset is deemed sold at reference NAV through the waterfall ledger, which cr
 
 DPI, RVPI and TVPI are net to LPs; residual NAV is valued by deemed liquidation after carry. Gross MOIC and gross IRR are pre-carry. **XIRR** uses ACT/365 (Excel-compatible), solved by integer bisection over fixed-point `ln`/`exp` on a 10^12 grid (resolution 1e-12). It searches (-99%, +10000%] for the first NPV sign change, so for conventional cash flows the root is unique.
 
+The fund report also carries `lp_cash_flows`, the chronological net LP series (capital calls, distributions, and clawback recovered from escrow), which reconciles to the totals and is what the J-curve is drawn from.
+
 ### 4.6 Scenario format
 
 ```json
@@ -271,7 +273,7 @@ Not modelled: management fees and fund expenses, GP commitment, multiple currenc
 `pricer-cpp/` is a header-only, dependency-free C++20 Monte Carlo simulator. It prices an LP stake in a fund as a discount or premium to NAV, and quantifies the GP clawback tail risk.
 
 ```sh
-make cpp-test        # 98 checks, -Werror
+make cpp-test        # 106 checks, -Werror
 make cpp-sanitize    # the same tests under ASan+UBSan and ThreadSanitizer
 shadownav-pricer price --plan fund.plan.json --scenario secondary.json --threads 8 --out pricing.json
 ```
@@ -294,16 +296,17 @@ Each path then flows through the **real LPA waterfall** from the OCaml plan: sch
 
 - **Price:** expected PV, standard error, `price_pct_nav` and `discount_pct`, a 95% confidence interval, PV percentiles (p05, p50, p95), and the probability that PV falls below NAV. NAV is the LP-class value after unrealised carry, from a deemed liquidation of the marks through the waterfall (or an explicit `reported_lp_nav`).
 - **Clawback risk:** expected clawback, probability of any clawback, VaR and CVaR at configurable levels, and the same for the *shortfall* the escrow cannot cover.
-- **Sensitivity grid:** price as % of NAV across discount rates and exit-multiple shifts (turns of multiple on the median), using common random numbers so cells are directly comparable. This is the data the Phase 4 heatmaps will use.
+- **Sensitivity grid:** price as % of NAV across discount rates and exit-multiple shifts (turns of multiple on the median), using common random numbers so cells are directly comparable. This is the data behind the heatmap in section 6.
+- **Distributions:** histograms of the price (as % of NAV) and of the clawback amount, so risk can be drawn, not just summarised.
 
 Illustrative results from `pricer-cpp/examples/` at 500,000 paths (about 1.5 s on one core for the whole report, grid included):
 
 | Example | Result |
 |---|---|
-| `secondary_fund_i.json` (European, 3 assets, 15% target return) | 88.0% of NAV (a 12.0% discount), 95% CI 87.99% to 88.09% |
+| `secondary_fund_i.json` (European, 3 remaining assets, 15% target return) | 88.7% of NAV (an 11.3% discount), 95% CI 88.68% to 88.80%; 66% of paths are worth less than NAV, but the right-skewed upside lifts the mean |
 | `secondary_fund_ii.json` (American, deals B and C underwater) | clawback probability 86%, expected clawback 13.7, VaR(95%) 18.0, which equals all carry already paid on deal A. The 20% escrow covers only 3.6 of it |
 
-These use illustrative inputs; they are not market data.
+These use illustrative inputs; they are not market data. Each example file is a complete story: realised history plus residual marks, so the **same file** is run by the Rust engine (what has happened) and by the pricer (what is left), and the Phase 4 charts join the two.
 
 ### 5.3 Determinism and validation
 
@@ -346,9 +349,63 @@ Exit proceeds are modelled directly, with one exit per asset and deterministic n
 
 ---
 
-## 6. Quickstart
+## 6. The Python tear-sheets (Phase 4)
 
-Requires OCaml >= 4.14 with `dune` >= 3.0 and `menhir`, Rust >= 1.75 (CI pins 1.75.0), a C++20 compiler (GCC or Clang) with CMake >= 3.16, and Python 3.
+`viz-python/` turns the engine's and pricer's JSON reports into the charts an investment committee reads. It depends only on `matplotlib`.
+
+```sh
+make charts          # run the whole pipeline, then draw docs/img/fund_i and docs/img/fund_ii
+make viz-test        # 42 chart and data tests
+python -m shadownav_viz --engine-report fund.report.json --pricing-report fund.pricing.json \
+    --out charts --title "Fund I" --formats png,pdf
+```
+
+Either report can be given alone; each chart is drawn only when its data exists, and anything skipped is reported on stderr.
+
+### 6.1 Fund I (European): realised history and secondary pricing
+
+![One-page tear-sheet for Fund I](docs/img/fund_i/tearsheet.png)
+
+The tear-sheet is also written as a vector `tearsheet.pdf`. Each panel is available as its own file:
+
+| Chart | What it shows | Source |
+|---|---|---|
+| `j_curve` | Cumulative net cash flow to LPs, with the trough, the breakeven date, and the position including residual NAV after carry | engine `fund.lp_cash_flows` |
+| `waterfall` | Each distribution split into return of capital, preferred return, catch-up and split, LP in blues and GP in oranges; plus total dollars per tier | engine `fund.allocations` |
+| `nav_heatmap` | Price as % of NAV across buyer target return and exit-multiple shift, centred on par, with the base case outlined | pricer `sensitivity` |
+| `risk` | Distribution of the stake's value to a buyer across 500,000 paths, and the clawback distribution with VaR | pricer histograms and VaR |
+
+![J-curve for Fund I](docs/img/fund_i/j_curve.png)
+
+![Waterfall for Fund I](docs/img/fund_i/waterfall.png)
+
+![NAV sensitivity heatmap for Fund I](docs/img/fund_i/nav_heatmap.png)
+
+### 6.2 Fund II (American): where clawback risk shows up
+
+Fund II pays carry deal by deal. Deal A has already paid carry, but deals B and C are underwater, so the GP may have to give carry back.
+
+![Risk chart for Fund II](docs/img/fund_ii/risk.png)
+
+In 14% of simulated paths nothing is owed, and in about two-thirds the GP owes back the **entire** carry paid on deal A (18.0, which is why the 95% and 99% VaR coincide). The escrow averages only 4.7. The full tear-sheet is in `docs/img/fund_ii/`.
+
+### 6.3 Guarantees
+
+| Guarantee | How it is established |
+|---|---|
+| The numbers on a chart are the numbers in the report | Tests read the *drawn objects*: bar heights per distribution equal LP and GP totals, heatmap cells and labels equal the grid, line data equals the cumulative series, histogram bars plus tails equal 100% of paths |
+| Charts reconcile to the ledgers | the J-curve's final point equals LP distributions + clawback recovered - paid-in from the report totals; tier totals equal the report's LP and GP totals |
+| No rounding before display | amounts are parsed as exact `Decimal`s (pricer numbers with `parse_float=Decimal`); conversion to float happens only at the point of drawing |
+| Reproducible files | output carries no timestamps or tool versions; rendering the same reports twice gives byte-identical PNG and PDF (tested) |
+| Bad input fails clearly | wrong schema, missing file, malformed JSON, empty series, or a stale pricer report each give a specific error and a non-zero exit |
+
+Charts are drawn without any global matplotlib state and without a display, so they run in CI and in notebooks alike.
+
+---
+
+## 7. Quickstart
+
+Requires OCaml >= 4.14 with `dune` >= 3.0 and `menhir`, Rust >= 1.75 (CI pins 1.75.0), a C++20 compiler (GCC or Clang) with CMake >= 3.16, and Python >= 3.10 with `matplotlib`.
 
 ```sh
 opam install dune menhir
@@ -358,6 +415,8 @@ make cpp-sanitize    # pricer under ASan+UBSan and TSan
 make dsl-test        # OCaml DSL tests only
 make rust-test       # Rust engine tests only
 make cpp-test        # C++ pricer tests only
+make viz-test        # Python chart tests only
+make charts          # regenerate docs/img from fresh reports
 ```
 
 Compile your own agreement:
@@ -370,12 +429,14 @@ dune exec ./bin/lpac.exe -- compile examples/fund_i.lpa -o plan.json
 
 Diagnostics print as `file:line:col: error[E126]: message`, and the process exits 1 on any error.
 
-## 7. Repository layout
+## 8. Repository layout
 
 ```
 shadownav/
+  LICENSE                       Apache-2.0
   Makefile                      root build (dsl-*, rust-*, cpp-*, fixtures-check, xcheck, e2e)
-  .github/workflows/ci.yml      CI: OCaml, Rust (pinned + stable), C++ (GCC + Clang), sanitizers, e2e
+  .github/workflows/ci.yml      CI: OCaml, Rust (pinned + stable), C++ (GCC + Clang), sanitizers, Python, e2e
+  docs/img/                     generated tear-sheets embedded in this README
   tools/xcheck.py               C++ kernel vs exact Rust engine
   tools/xcheck/                 deterministic cross-check scenarios
   lpa-dsl-ocaml/                Phase 1
@@ -393,11 +454,15 @@ shadownav/
     CMakeLists.txt
     include/shadownav/          json date plan waterfall rng linalg model pricer (header-only)
     src/main.cpp                CLI
-    tests/test_pricer.cpp       98 checks
+    tests/test_pricer.cpp       106 checks
     examples/                   secondary_fund_i.json, secondary_fund_ii.json
-  viz-python/                   Phase 4 (planned)
+  viz-python/                   Phase 4
+    shadownav_viz/              data (validation, exact Decimals) style charts cli
+    tests/                      42 tests, fixtures/ (real engine and pricer reports)
 ```
 
-## 8. Disclaimer
+## 9. Licence and disclaimer
+
+Released under the Apache License 2.0 (see `LICENSE`).
 
 ShadowNAV is research and engineering software. It is not investment, legal, or tax advice, and it does not replace an LPA, a fairness opinion, or counsel review.
