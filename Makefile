@@ -2,8 +2,8 @@
 #   Phase 1: OCaml LPA/covenant DSL        (dsl-*)
 #   Phase 2: Rust fixed-point engine       (rust-*)
 #   Phase 3: C++20 Monte Carlo pricer      (cpp-*)
+#   Phase 4: Python tear-sheet charts      (viz-*, charts)
 #   Cross-language contracts               (fixtures-check, xcheck, e2e)
-# Phase 4 (Python viz) adds its targets here.
 
 DUNE       ?= dune
 CARGO      ?= cargo
@@ -13,6 +13,8 @@ DSL_DIR    := lpa-dsl-ocaml
 RUST_DIR   := engine-rust
 CPP_DIR    := pricer-cpp
 CPP_BUILD  := $(CPP_DIR)/build
+VIZ_DIR    := viz-python
+IMG_DIR    := docs/img
 PLAN_DIR   := $(CURDIR)/build/plans
 REPORT_DIR := $(CURDIR)/build/reports
 ENGINE     := $(CURDIR)/$(RUST_DIR)/target/release/shadownav-engine
@@ -24,11 +26,12 @@ SAN        ?= address,undefined thread
         dsl-build dsl-test dsl-examples dsl-clean \
         rust-build rust-test rust-lint rust-clean \
         cpp-build cpp-test cpp-sanitize cpp-clean \
+        viz-test viz-fixtures-check viz-clean charts \
         fixtures-check xcheck e2e
 
 all: dsl-build rust-build cpp-build
 
-test: dsl-test rust-lint rust-test cpp-test e2e
+test: dsl-test rust-lint rust-test cpp-test viz-test e2e viz-fixtures-check
 
 help:
 	@echo "make dsl-build       build the OCaml DSL compiler (lpac)"
@@ -38,8 +41,11 @@ help:
 	@echo "make rust-test       run the engine unit + integration tests"
 	@echo "make rust-lint       rustfmt --check and clippy -D warnings"
 	@echo "make cpp-build       build the C++20 pricer (-Werror)"
-	@echo "make cpp-test        run the pricer tests (98 checks)"
+	@echo "make cpp-test        run the pricer tests (106 checks)"
 	@echo "make cpp-sanitize    pricer tests under ASan+UBSan and TSan (SAN=... to choose)"
+	@echo "make viz-test        run the Python chart tests (42)"
+	@echo "make viz-fixtures-check  committed chart-test reports == fresh engine output"
+	@echo "make charts          regenerate docs/img tear-sheets from fresh pipeline reports"
 	@echo "make fixtures-check  committed engine fixtures == freshly compiled plans"
 	@echo "make xcheck          C++ pricer waterfall == exact Rust engine"
 	@echo "make e2e             DSL -> plan -> engine + pricer -> reports in build/reports"
@@ -118,7 +124,39 @@ e2e: fixtures-check rust-build cpp-build
 	$(PRICER) price --plan $(PLAN_DIR)/fund_ii_deal_by_deal.plan.json \
 	  --scenario $(CPP_DIR)/examples/secondary_fund_ii.json --out $(REPORT_DIR)/secondary_fund_ii.pricing.json
 	$(PYTHON) tools/xcheck.py $(ENGINE) $(PRICER) $(PLAN_DIR) tools/xcheck
+	$(ENGINE) run --plan $(PLAN_DIR)/fund_i.plan.json \
+	  --scenario $(CPP_DIR)/examples/secondary_fund_i.json --out $(REPORT_DIR)/secondary_fund_i.report.json
+	$(ENGINE) run --plan $(PLAN_DIR)/fund_ii_deal_by_deal.plan.json \
+	  --scenario $(CPP_DIR)/examples/secondary_fund_ii.json --out $(REPORT_DIR)/secondary_fund_ii.report.json
 	@echo "reports written to build/reports"
 
-clean: dsl-clean rust-clean cpp-clean
+# ------------------------------------------------------------ Python charts
+viz-test:
+	cd $(VIZ_DIR) && $(PYTHON) -m pytest -q
+
+# The chart tests run on committed reports. The engine's are exact integer
+# arithmetic, so they must match a fresh run byte for byte. (The pricer's
+# floating-point reports are deliberately not compared byte for byte.)
+viz-fixtures-check: e2e
+	diff -u $(VIZ_DIR)/tests/fixtures/fund_i.engine.json $(REPORT_DIR)/secondary_fund_i.report.json
+	diff -u $(VIZ_DIR)/tests/fixtures/fund_ii.engine.json $(REPORT_DIR)/secondary_fund_ii.report.json
+	@echo "chart-test engine fixtures match a fresh engine run"
+
+viz-clean:
+	find $(VIZ_DIR) -name __pycache__ -prune -exec rm -rf {} +
+	rm -rf $(VIZ_DIR)/.pytest_cache
+
+# One scenario file feeds both engines: the Rust engine reports the realised
+# history, the C++ pricer prices what remains, and the charts join the two.
+charts: e2e
+	PYTHONPATH=$(VIZ_DIR) $(PYTHON) -m shadownav_viz \
+	  --engine-report $(REPORT_DIR)/secondary_fund_i.report.json \
+	  --pricing-report $(REPORT_DIR)/secondary_fund_i.pricing.json \
+	  --out $(IMG_DIR)/fund_i --title "ShadowNAV Fund I (European)" --formats png,pdf
+	PYTHONPATH=$(VIZ_DIR) $(PYTHON) -m shadownav_viz \
+	  --engine-report $(REPORT_DIR)/secondary_fund_ii.report.json \
+	  --pricing-report $(REPORT_DIR)/secondary_fund_ii.pricing.json \
+	  --out $(IMG_DIR)/fund_ii --title "ShadowNAV Fund II (American, deal-by-deal)" --formats png,pdf
+
+clean: dsl-clean rust-clean cpp-clean viz-clean
 	rm -rf build
