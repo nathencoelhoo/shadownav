@@ -1,3 +1,4 @@
+![ci](https://github.com/nathencoelhoo/shadownav/actions/workflows/ci.yml/badge.svg)
 # ShadowNAV
 
 **A deterministic, polyglot engine for Private Equity continuation funds, LBO covenant mechanics, and secondary-market NAV pricing.**
